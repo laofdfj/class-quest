@@ -12,7 +12,7 @@ await cp("index.html", "www/index.html");
 await cp("assets", "www/assets", { recursive: true });
 console.log("Prepared www/ for the Class Quest Android app.");
 
-const mascot = await readFile("assets/class-quest-mascot.svg");
+const mascot = await readFile("assets/joy.svg");
 await mkdir("resources", { recursive: true });
 const foreground = await sharp(mascot, { density: 220 })
   .resize(820, 820, { fit: "contain" })
