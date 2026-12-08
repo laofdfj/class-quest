@@ -236,7 +236,7 @@ function renderAssistantPortal(snapshot) {
   document.getElementById("assistantStats").innerHTML=
     '<div class="stat"><small>Моя зарплата</small><strong>'+(snapshot.assistant.xp||0)+' HP</strong></div>'+
     '<div class="stat"><small>Начислений</small><strong>'+(snapshot.ledger||[]).length+'</strong></div>'+
-    '<div class="stat"><small>Оплата за операцию</small><strong>60 HP</strong></div>';
+    '<div class="stat"><small>Зарплата за полный обход</small><strong>60 HP</strong></div>';
   const target=document.getElementById("assistantTarget");
   const progress=snapshot.workProgress||{rated:0,total:(snapshot.students||[]).length,pending:[]};
   const pending=new Set(progress.pending||[]);
