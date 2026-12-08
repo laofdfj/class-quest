@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/xp-calculator-negative-desktop
+      - feature/student-assistants
 
 jobs:
   windows:
