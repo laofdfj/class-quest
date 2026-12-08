@@ -186,14 +186,25 @@ async function studentLogin() {
   const name = document.getElementById("studentName").value.trim().toLocaleLowerCase("ru-RU");
   if (!classCodeValue || !name) return setAuthMessage("Введи код класса и имя.");
   setAuthMessage("Ищем твой кабинет…", false);
-  const { data, error } = await cloud.functions.invoke("student-portal", {
-    body: { action: "login", classCode: classCodeValue, name }
-  });
+  const { data, error } = await cloud.functions.invoke("student-portal", { body: { action: "login", classCode: classCodeValue, name } });
   if (error) return setAuthMessage(error.message || "Не удалось войти.");
   if (data?.error) return setAuthMessage(data.error);
   preStudentData = structuredClone(d);
-  studentSession = { classCode: classCodeValue, name };
+  studentSession = { classCode: classCodeValue, name, role: "student" };
   renderStudentPortal(data);
+}
+async function assistantLogin() {
+  const classCode = document.getElementById("assistantClassCode").value.trim().toUpperCase();
+  const name = document.getElementById("assistantName").value.trim();
+  const pin = document.getElementById("assistantPin").value.trim();
+  if (!classCode || !name || !/^\\d{6}$/.test(pin)) return setAuthMessage("Введи код, имя и шестизначный PIN.");
+  setAuthMessage("Проверяем назначение помощника…", false);
+  const { data, error } = await cloud.functions.invoke("assistant-portal", { body: { action: "login", classCode, name, pin } });
+  if (error) return setAuthMessage(error.message || "Не удалось войти.");
+  if (data?.error) return setAuthMessage(data.error);
+  preStudentData = structuredClone(d);
+  studentSession = { classCode, name: name.toLocaleLowerCase("ru-RU"), pin, role: "assistant" };
+  renderAssistantPortal(data);
 }
 function renderStudentPortal(snapshot) {
   studentMode = true;
