@@ -926,6 +926,10 @@ function achievementList(s){const logs=d.ledger.filter(l=>l.studentId===s.id),po
 {title:'Большой покупатель',desc:'Потратить 2000 XP на награды.',progress:spent,goal:2000,sticker:2}
 ]}
 function renderAchievements(){const select=document.getElementById('achievementStudent'),grid=document.getElementById('achievementGrid'),summary=document.getElementById('achievementSummary');if(!select||!grid)return;const old=select.value;select.innerHTML=d.students.length?d.students.map(s=>'<option value="'+s.id+'">'+safe(s.name)+'</option>').join(''):'<option value="">Пока нет учеников</option>';if(d.students.some(s=>s.id===old))select.value=old;const s=d.students.find(x=>x.id===select.value);if(!s){summary.innerHTML='<div class="panel muted">Добавь ученика, чтобы открыть коллекцию достижений.</div>';grid.innerHTML='';return}const list=achievementList(s),earned=list.filter(a=>a.progress>=a.goal).length;summary.innerHTML='<div class="panel"><b>🏅 '+earned+' / '+list.length+'</b><small class="muted">Открыто достижений</small></div><div class="panel"><b>🐾 '+earnedXP(s)+' XP</b><small class="muted">Всего заработано</small></div>';grid.innerHTML=list.map(a=>{const done=a.progress>=a.goal,pct=Math.min(100,Math.round(a.progress/a.goal*100));return '<article class="achievement-card '+(done?'':'locked')+'"><img src="'+catSticker(a.sticker)+'" alt="Кото-стикер"><div class="achievement-info"><b>'+safe(a.title)+'</b><p>'+safe(a.desc)+'</p><small>'+(done?'Открыто! Кот гордится тобой 🐾':Math.min(a.progress,a.goal)+' / '+a.goal+' · '+pct+'%')+'</small><div class="achievement-progress"><i style="width:'+pct+'%"></i></div></div><span class="achievement-state">'+(done?'✓':'🔒')+'</span></article>'}).join('')}
+function openAssistantManagement(){
+ showPage('assistants');
+ renderAssistantManager();
+}
 function renderAssistantManager(){
  const classSel=document.getElementById('assistantClass'),studentSel=document.getElementById('assistantStudent');
  const oldClass=classSel.value,oldStudent=studentSel.value;
