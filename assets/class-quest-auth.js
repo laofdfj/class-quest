@@ -212,7 +212,7 @@ const assistantIntroLines = [
   "Мяу! Я рад тебя видеть. Похоже, преподаватель выбрал тебя своим помощником. Если ты видишь этот раздел — значит, он доверяет тебе и считает, что на тебя можно положиться!",
   "Помощник помогает замечать старания ребят и честно отмечать их успехи. Твоя задача — быть внимательным и справедливым: не добавляй баллы просто за дружбу и не отнимай их из-за ссоры.",
   "Оценивай поступки, а не отношения. Начисляй XP только за реальные достижения и поступки, которые подходят под выбранное действие. Если сомневаешься — лучше спроси преподавателя.",
-  "За каждое подтверждённое начисление ты получаешь зарплату — 60 HP. Это награда за твоё время и ответственную работу. Все действия записываются, и преподаватель может проверить каждое из них.",
+  "Когда ты оценишь каждого одногруппника — получишь зарплату 60 HP один раз за весь обход класса, а не за каждую оценку. Можно и начислять, и списывать XP по делу. Все действия записываются, и преподаватель может проверить каждое из них.",
   "Готов? Будь честным, внимательным и добрым. Команда Class Quest на тебя рассчитывает. Поехали!"
 ];
 let assistantIntroStep = 0;
@@ -238,11 +238,17 @@ function renderAssistantPortal(snapshot) {
     '<div class="stat"><small>Начислений</small><strong>'+(snapshot.ledger||[]).length+'</strong></div>'+
     '<div class="stat"><small>Оплата за операцию</small><strong>60 HP</strong></div>';
   const target=document.getElementById("assistantTarget");
-  target.innerHTML=(snapshot.students||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join("")||'<option value="">Нет других учеников</option>';
-  document.getElementById("assistantReason").innerHTML=(snapshot.actions||[]).filter(a=>Number(a[2])>0).map(a=>'<option value="'+safe(a[1])+'" data-points="'+Number(a[2])+'">'+safe(a[1])+' · +'+Number(a[2])+' XP</option>').join("")||'<option value="">Нет доступных начислений</option>';
+  const progress=snapshot.workProgress||{rated:0,total:(snapshot.students||[]).length,pending:[]};
+  const pending=new Set(progress.pending||[]);
+  target.innerHTML=(snapshot.students||[]).map(s=>'<option value="'+safe(s.id)+'" '+(pending.has(s.id)?'':'disabled')+'>'+safe(s.name)+(pending.has(s.id)?'':' · оценён')+'</option>').join("")||'<option value="">Нет других учеников</option>';
+  document.getElementById("assistantReason").innerHTML=(snapshot.actions||[]).filter(a=>Number(a[2])!==0).map(a=>'<option value="'+safe(a[1])+'" data-points="'+Number(a[2])+'">'+safe(a[1])+' · '+(Number(a[2])>0?'+':'')+Number(a[2])+' XP</option>').join("")||'<option value="">Нет доступных действий</option>';
+  const progressNode=document.getElementById("assistantProgress");
+  if(progressNode)progressNode.textContent="Сегодня оценено "+progress.rated+" из "+progress.total+" одногруппников. "+(progress.rated===progress.total&&progress.total>0?"Все оценки готовы!":"Осталось: "+Math.max(0,progress.total-progress.rated)+".");
+  const awardButton=document.getElementById("assistantAward");
+  if(awardButton)awardButton.disabled=progress.total===0||progress.rated>=progress.total;
   document.getElementById("assistantOwnHistory").innerHTML=(snapshot.ledger||[]).map(l=>
-    '<div class="row"><div class="rowinfo"><b>'+safe(l.studentName||"Ученик")+' · '+safe(l.reason||"Начисление")+'</b><small>'+new Date(l.date).toLocaleString("ru-RU")+'</small></div><span class="xp">+'+Number(l.points||0)+' XP</span></div>'
-  ).join("")||'<p class="muted">Пока нет начислений. Кот ждёт твоей первой честной оценки.</p>';
+    '<div class="row"><div class="rowinfo"><b>'+safe(l.studentName||"Ученик")+' · '+safe(l.reason||"Изменение XP")+'</b><small>'+new Date(l.date).toLocaleString("ru-RU")+'</small></div><span class="xp '+(Number(l.points)<0?'negative':'')+'">'+(Number(l.points)>0?'+':'')+Number(l.points||0)+' XP</span></div>'
+  ).join("")||'<p class="muted">Пока нет оценок. Кот ждёт твоей первой честной работы.</p>';
 }
 let assistantView=null,assistantIntroPending=true;
 async function refreshAssistant() {
@@ -257,15 +263,15 @@ async function submitAssistantAward() {
   const reason=document.getElementById("assistantReason").value;
   const amount=Number(document.querySelector("#assistantReason option:checked")?.dataset.points);
   const comment=document.getElementById("assistantComment").value.trim();
-  if(!target||!reason||!Number.isSafeInteger(amount)||amount<=0)return msg("Выбери ученика и начисление");
+  if(!target||!reason||!Number.isSafeInteger(amount)||amount===0)return msg("Выбери ученика и действие");
   const finalReason=comment?reason+" — "+comment:reason;
-  if(!confirm("Начислить "+amount+" XP выбранному одногруппнику? За подтверждённую операцию ты получишь 60 HP."))return;
+  if(!confirm((amount>0?"Начислить ":"Списать ")+Math.abs(amount)+" XP у выбранного одногруппника? Зарплата 60 HP начислится один раз после оценки всего класса."))return;
   const button=document.getElementById("assistantAward");button.disabled=true;
   try{
     const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"award",classCode:studentSession.classCode,name:studentSession.name,pin:studentSession.pin,studentId:target,points:amount,reason:finalReason}});
     if(error||data?.error)return msg(data?.error||error.message||"Не удалось начислить XP");
     document.getElementById("assistantComment").value="";
-    renderAssistantPortal(data);msg(data.message||"XP начислены, +60 HP!");
+    renderAssistantPortal(data);msg(data.message||"Оценка сохранена.");
   }finally{button.disabled=false}
 }
 function switchOutOfAssistant(){assistantView=null;assistantIntroPending=true;studentSession=null;document.getElementById("assistantPortal").hidden=true;showAuth("student")}
