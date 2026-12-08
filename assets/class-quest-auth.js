@@ -39,6 +39,8 @@ function selectAuthTab(tab) {
   const teacher = tab === "teacher";
   document.getElementById("teacherAuth").hidden = !teacher;
   document.getElementById("studentAuth").hidden = teacher;
+  const assistantAuth = document.getElementById("assistantAuth");
+  if (assistantAuth) assistantAuth.hidden = true;
   document.getElementById("teacherTab").classList.toggle("active", teacher);
   document.getElementById("studentTab").classList.toggle("active", !teacher);
   setAuthMessage("");
