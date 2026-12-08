@@ -1,0 +1,59 @@
+name: Build Class Quest iOS (Simulator)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/student-assistants
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare web app
+        run: npm run android:prepare
+
+      - name: Generate iOS project
+        run: npx cap add ios
+
+      - name: Generate iOS launcher icon
+        run: npx capacitor-assets generate --ios
+
+      - name: Sync Capacitor
+        run: npx cap sync ios
+
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package simulator app
+        run: |
+          cd build/ios/Build/Products/Debug-iphonesimulator
+          zip -r "$GITHUB_WORKSPACE/Class-Quest-iOS-Simulator.zip" App.app
+
+      - name: Upload iOS Simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Class-Quest-iOS-Simulator
+          path: Class-Quest-iOS-Simulator.zip
+          if-no-files-found: error
+          retention-days: 14
