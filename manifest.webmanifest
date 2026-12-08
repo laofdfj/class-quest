@@ -1,0 +1,20 @@
+{
+  "name": "Class Quest",
+  "short_name": "Class Quest",
+  "description": "Классная академия достижений и XP",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fff8fc",
+  "theme_color": "#f47eb8",
+  "icons": [
+    {
+      "src": "./assets/joy.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
