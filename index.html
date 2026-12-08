@@ -969,7 +969,7 @@ function inspectAssistantEntry(id){
 function makeAssistantPin(){const n=new Uint32Array(1);crypto.getRandomValues(n);return String(n[0]%1000000).padStart(6,'0')}
 function showAssistantPin(name,pin){const b=document.getElementById('form');document.getElementById('modtitle').textContent='Личный PIN помощника';b.innerHTML='<p>Передай PIN ученику лично. Он показывается только один раз.</p><div class="assistant-code">'+pin+'</div><p class="muted">'+safe(name)+' сможет войти в раздел помощника по коду класса, имени и этому PIN.</p>';document.getElementById('modal').classList.add('show');document.getElementById('save').textContent='Готово';document.getElementById('cancel').textContent='Закрыть';document.getElementById('save').onclick=()=>{document.getElementById('modal').classList.remove('show');document.getElementById('save').textContent='Сохранить';document.getElementById('cancel').textContent='Отмена'}}
 async function pinHash(pin){const bytes=new TextEncoder().encode(pin),digest=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-async function assignAssistant(){
+async async function assignAssistant(){
  const student=d.students.find(s=>s.id===document.getElementById('assistantStudent').value),cls=d.classes.find(c=>c.id===document.getElementById('assistantClass').value);
  if(!student||!cls)return msg('Сначала выбери класс и ученика');
  d.assistants=d.assistants||[];
