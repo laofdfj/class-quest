@@ -393,6 +393,7 @@ async function initAuth() {
   document.getElementById("teacherRegister").onclick = teacherRegister;
   document.getElementById("studentLogin").onclick = studentLogin;
   document.getElementById("assistantLoginTab").onclick=()=>{document.getElementById("studentAuth").hidden=true;document.getElementById("assistantAuth").hidden=false;setAuthMessage("");};
+  document.getElementById("assistantBackToStudent").onclick=()=>{document.getElementById("assistantAuth").hidden=true;document.getElementById("studentAuth").hidden=false;setAuthMessage("");};
   document.getElementById("assistantLogin").onclick=assistantLogin;
   document.getElementById("assistantLogout").onclick=switchOutOfAssistant;
   document.getElementById("assistantRefresh").onclick=refreshAssistant;
