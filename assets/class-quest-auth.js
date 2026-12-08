@@ -206,6 +206,67 @@ async function assistantLogin() {
   studentSession = { classCode, name: name.toLocaleLowerCase("ru-RU"), pin, role: "assistant" };
   renderAssistantPortal(data);
 }
+const assistantIntroLines = [
+  "Мяу! Я рад тебя видеть. Похоже, преподаватель выбрал тебя своим помощником. Если ты видишь этот раздел — значит, он доверяет тебе и считает, что на тебя можно положиться!",
+  "Помощник помогает замечать старания ребят и честно отмечать их успехи. Твоя задача — быть внимательным и справедливым: не добавляй баллы просто за дружбу и не отнимай их из-за ссоры.",
+  "Оценивай поступки, а не отношения. Начисляй XP только за реальные достижения и поступки, которые подходят под выбранное действие. Если сомневаешься — лучше спроси преподавателя.",
+  "За каждое подтверждённое начисление ты получаешь зарплату — 60 HP. Это награда за твоё время и ответственную работу. Все действия записываются, и преподаватель может проверить каждое из них.",
+  "Готов? Будь честным, внимательным и добрым. Команда Class Quest на тебя рассчитывает. Поехали!"
+];
+let assistantIntroStep = 0;
+function showAssistantIntroStep() {
+  const box=document.getElementById("assistantDialog");
+  box.textContent=assistantIntroLines[assistantIntroStep];
+  document.getElementById("assistantStep").textContent=(assistantIntroStep+1)+" / "+assistantIntroLines.length;
+  document.getElementById("assistantPrev").disabled=assistantIntroStep===0;
+  document.getElementById("assistantNext").textContent=assistantIntroStep===assistantIntroLines.length-1?"Начать работу ✓":"Дальше →";
+}
+function renderAssistantPortal(snapshot) {
+  assistantView=snapshot;
+  document.getElementById("studentPortal").hidden=true;
+  document.getElementById("assistantPortal").hidden=false;
+  document.getElementById("authScreen").hidden=true;
+  document.body.classList.remove("teacher-mode","student-mode");
+  document.getElementById("assistantWelcome").textContent="Привет, "+snapshot.assistant.name+"! 🐾";
+  document.getElementById("assistantClassName").textContent=snapshot.class.name+" · твоя команда помощников";
+  document.getElementById("assistantIntro").hidden=!assistantIntroPending;
+  document.getElementById("assistantWorkspace").hidden=assistantIntroPending;
+  document.getElementById("assistantStats").innerHTML=
+    '<div class="stat"><small>Моя зарплата</small><strong>'+(snapshot.assistant.xp||0)+' HP</strong></div>'+
+    '<div class="stat"><small>Начислений</small><strong>'+(snapshot.ledger||[]).length+'</strong></div>'+
+    '<div class="stat"><small>Оплата за операцию</small><strong>60 HP</strong></div>';
+  const target=document.getElementById("assistantTarget");
+  target.innerHTML=(snapshot.students||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join("")||'<option value="">Нет других учеников</option>';
+  document.getElementById("assistantReason").innerHTML=(snapshot.actions||[]).filter(a=>Number(a[2])>0).map(a=>'<option value="'+safe(a[1])+'" data-points="'+Number(a[2])+'">'+safe(a[1])+' · +'+Number(a[2])+' XP</option>').join("")||'<option value="">Нет доступных начислений</option>';
+  document.getElementById("assistantOwnHistory").innerHTML=(snapshot.ledger||[]).map(l=>
+    '<div class="row"><div class="rowinfo"><b>'+safe(l.studentName||"Ученик")+' · '+safe(l.reason||"Начисление")+'</b><small>'+new Date(l.date).toLocaleString("ru-RU")+'</small></div><span class="xp">+'+Number(l.points||0)+' XP</span></div>'
+  ).join("")||'<p class="muted">Пока нет начислений. Кот ждёт твоей первой честной оценки.</p>';
+}
+let assistantView=null,assistantIntroPending=true;
+async function refreshAssistant() {
+  if(!studentSession||studentSession.role!=="assistant")return;
+  const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"refresh",classCode:studentSession.classCode,name:studentSession.name,pin:studentSession.pin}});
+  if(error||data?.error)return msg(data?.error||error.message||"Не удалось обновить раздел");
+  renderAssistantPortal(data);
+}
+async function submitAssistantAward() {
+  if(!studentSession||studentSession.role!=="assistant")return;
+  const target=document.getElementById("assistantTarget").value;
+  const reason=document.getElementById("assistantReason").value;
+  const amount=Number(document.querySelector("#assistantReason option:checked")?.dataset.points);
+  const comment=document.getElementById("assistantComment").value.trim();
+  if(!target||!reason||!Number.isSafeInteger(amount)||amount<=0)return msg("Выбери ученика и начисление");
+  const finalReason=comment?reason+" — "+comment:reason;
+  if(!confirm("Начислить "+amount+" XP выбранному одногруппнику? За подтверждённую операцию ты получишь 60 HP."))return;
+  const button=document.getElementById("assistantAward");button.disabled=true;
+  try{
+    const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"award",classCode:studentSession.classCode,name:studentSession.name,pin:studentSession.pin,studentId:target,points:amount,reason:finalReason}});
+    if(error||data?.error)return msg(data?.error||error.message||"Не удалось начислить XP");
+    document.getElementById("assistantComment").value="";
+    renderAssistantPortal(data);msg(data.message||"XP начислены, +60 HP!");
+  }finally{button.disabled=false}
+}
+function switchOutOfAssistant(){assistantView=null;assistantIntroPending=true;studentSession=null;document.getElementById("assistantPortal").hidden=true;showAuth("student")}
 function renderStudentPortal(snapshot) {
   studentMode = true;
   studentView = snapshot;
@@ -329,6 +390,14 @@ async function initAuth() {
   document.getElementById("teacherLogin").onclick = teacherLogin;
   document.getElementById("teacherRegister").onclick = teacherRegister;
   document.getElementById("studentLogin").onclick = studentLogin;
+  document.getElementById("assistantLoginTab").onclick=()=>{document.getElementById("studentAuth").hidden=true;document.getElementById("assistantAuth").hidden=false;setAuthMessage("");};
+  document.getElementById("assistantLogin").onclick=assistantLogin;
+  document.getElementById("assistantLogout").onclick=switchOutOfAssistant;
+  document.getElementById("assistantRefresh").onclick=refreshAssistant;
+  document.getElementById("assistantAward").onclick=submitAssistantAward;
+  document.getElementById("assistantPrev").onclick=()=>{assistantIntroStep=Math.max(0,assistantIntroStep-1);showAssistantIntroStep()};
+  document.getElementById("assistantNext").onclick=()=>{if(assistantIntroStep===assistantIntroLines.length-1){assistantIntroPending=false;document.getElementById("assistantIntro").hidden=true;document.getElementById("assistantWorkspace").hidden=false;renderAssistantPortal(assistantView)}else{assistantIntroStep++;showAssistantIntroStep()}};
+
   document.getElementById("studentLogout").onclick = logoutStudent;
   document.getElementById("studentRefresh").onclick = refreshStudent;
   document.getElementById("teacherLogout").onclick = logoutTeacher;
