@@ -197,7 +197,7 @@ async function assistantLogin() {
   const classCode = document.getElementById("assistantClassCode").value.trim().toUpperCase();
   const name = document.getElementById("assistantName").value.trim();
   const pin = document.getElementById("assistantPin").value.trim();
-  if (!classCode || !name || !/^\\d{6}$/.test(pin)) return setAuthMessage("Введи код, имя и шестизначный PIN.");
+  if (!classCode || !name || !/^\d{6}$/.test(pin)) return setAuthMessage("Введи код, имя и шестизначный PIN.");
   setAuthMessage("Проверяем назначение помощника…", false);
   const { data, error } = await cloud.functions.invoke("assistant-portal", { body: { action: "login", classCode, name, pin } });
   if (error) return setAuthMessage(error.message || "Не удалось войти.");
