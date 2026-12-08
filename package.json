@@ -17,7 +17,8 @@
     "electron": "34.3.0",
     "electron-builder": "26.0.12",
     "@capacitor/assets": "^3.0.5",
-    "sharp": "^0.34.2"
+    "sharp": "^0.34.2",
+    "@capacitor/ios": "^7.0.0"
   },
   "build": {
     "appId": "ru.classquest.desktop",
