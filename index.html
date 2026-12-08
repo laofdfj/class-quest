@@ -730,9 +730,9 @@ body{background:radial-gradient(ellipse at 88% 0%,#e9d9ff 0,transparent 31%),rad
 }
 
 
-.auth-screen{position:fixed;inset:0;z-index:20000;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 15% 10%,#f8dff0,transparent 40%),linear-gradient(135deg,#f8f1ff,#effaff)}
+.auth-screen{position:fixed;inset:0;z-index:20000;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;padding:20px;background:radial-gradient(ellipse at 15% 10%,#f8dff0,transparent 40%),linear-gradient(135deg,#f8f1ff,#effaff)}
 .auth-screen[hidden],#studentPortal[hidden]{display:none!important}body:not(.teacher-mode) .layout{display:none}
-.auth-card{width:min(470px,100%);padding:30px;border:1px solid #fff;border-radius:28px;background:#ffffffed;box-shadow:0 20px 60px #65477a25}
+.auth-card{width:min(470px,100%);margin:auto 0;padding:30px;border:1px solid #fff;border-radius:28px;background:#ffffffed;box-shadow:0 20px 60px #65477a25;flex:0 0 auto}
 .auth-brand{text-align:center;font-size:25px;font-weight:1000;color:#76509a;letter-spacing:1px}.auth-subtitle{text-align:center;color:#9a86ad;margin:4px 0 22px}
 .auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:5px;border-radius:15px;background:#f5edfb;margin-bottom:20px}
 .auth-tab{padding:11px;border-radius:11px;background:transparent;color:#917ba4;font-weight:900}.auth-tab.active{background:#fff;color:#8755b4;box-shadow:0 3px 12px #75539b18}
