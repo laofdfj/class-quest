@@ -199,15 +199,16 @@ async function studentLogin() {
 }
 async function assistantLogin() {
   const classCode = document.getElementById("assistantClassCode").value.trim().toUpperCase();
-  const name = document.getElementById("assistantName").value.trim();
+  const login = document.getElementById("assistantLoginName").value.trim().toLowerCase();
   const pin = document.getElementById("assistantPin").value.trim();
-  if (!classCode || !name || !/^\d{6}$/.test(pin)) return setAuthMessage("Введи код, имя и шестизначный PIN.");
+  if (!classCode || !login || !/^\d{6}$/.test(pin)) return setAuthMessage("Введи код, логин и шестизначный PIN.");
   setAuthMessage("Проверяем назначение помощника…", false);
-  const { data, error } = await cloud.functions.invoke("assistant-portal", { body: { action: "login", classCode, name, pin } });
+  const { data, error } = await cloud.functions.invoke("assistant-portal", { body: { action: "login", classCode, login, pin } });
   if (error) return setAuthMessage(error.message || "Не удалось войти.");
   if (data?.error) return setAuthMessage(data.error);
   preStudentData = structuredClone(d);
-  studentSession = { classCode, name: name.toLocaleLowerCase("ru-RU"), pin, role: "assistant" };
+  studentSession = { classCode, login, pin, role: "assistant" };
+  document.getElementById("assistantPin").value = "";
   renderAssistantPortal(data);
 }
 const assistantIntroLines = [
@@ -249,7 +250,7 @@ function renderAssistantPortal(snapshot) {
 let assistantView=null,assistantIntroPending=true;
 async function refreshAssistant() {
   if(!studentSession||studentSession.role!=="assistant")return;
-  const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"refresh",classCode:studentSession.classCode,name:studentSession.name,pin:studentSession.pin}});
+  const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"refresh",classCode:studentSession.classCode,login:studentSession.login,pin:studentSession.pin}});
   if(error||data?.error)return msg(data?.error||error.message||"Не удалось обновить раздел");
   renderAssistantPortal(data);
 }
@@ -264,7 +265,7 @@ async function submitAssistantAward() {
   if(!confirm("Начислить "+amount+" XP выбранному одногруппнику? За подтверждённую операцию ты получишь 60 HP."))return;
   const button=document.getElementById("assistantAward");button.disabled=true;
   try{
-    const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"award",classCode:studentSession.classCode,name:studentSession.name,pin:studentSession.pin,studentId:target,points:amount,reason:finalReason}});
+    const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"award",classCode:studentSession.classCode,login:studentSession.login,pin:studentSession.pin,studentId:target,points:amount,reason:finalReason}});
     if(error||data?.error)return msg(data?.error||error.message||"Не удалось начислить XP");
     document.getElementById("assistantComment").value="";
     renderAssistantPortal(data);msg(data.message||"XP начислены, +60 HP!");
