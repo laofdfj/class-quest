@@ -11,6 +11,22 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 });
 const normCode = (v: unknown) => String(v ?? "").trim().toUpperCase();
 const normLogin = (v: unknown) => String(v ?? "").trim().toLowerCase();
+const authAttempts = new Map<string, { count: number; resetAt: number }>();
+function allowAuthAttempt(key: string) {
+  const now = Date.now();
+  let item = authAttempts.get(key);
+  if (!item || item.resetAt <= now) {
+    item = { count: 0, resetAt: now + 15 * 60 * 1000 };
+    authAttempts.set(key, item);
+  }
+  if (item.count >= 8) return false;
+  item.count++;
+  if (authAttempts.size > 10000) {
+    for (const [k, v] of authAttempts) if (v.resetAt <= now) authAttempts.delete(k);
+  }
+  return true;
+}
+function clearAuthAttempts(key: string) { authAttempts.delete(key); }
 const enc = new TextEncoder();
 const hashPin = async (pin: string) => {
   const digest = await crypto.subtle.digest("SHA-256", enc.encode(pin));
@@ -37,6 +53,8 @@ async function run(body: any) {
   const code = normCode(body.classCode), login = normLogin(body.login);
   const pin = String(body.pin ?? "");
   if (!code || !/^[a-z0-9._-]{3,32}$/.test(login) || !/^\d{6}$/.test(pin)) return reply(400, { error: "Нужны код класса, логин и шестизначный PIN." });
+  const attemptKey = code + ":" + login;
+  if (!allowAuthAttempt(attemptKey)) return reply(429, { error: "Слишком много попыток входа. Подожди 15 минут и попробуй снова." });
   const pinHash = await hashPin(pin);
 
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -48,6 +66,7 @@ async function run(body: any) {
     if (!student) return reply(404, { error: "Ученик не найден в этом классе." });
     const assignment = (data.assistants ?? []).find((x: any) => x.studentId === student.id && x.classId === cls.id && x.active === true);
     if (!assignment || assignment.pinHash !== pinHash) return reply(403, { error: "Помощник не назначен или PIN неверный. Попроси преподавателя проверить назначение." });
+    clearAuthAttempts(attemptKey);
 
     const now = new Date().toISOString();
     if (body.action === "login" || body.action === "refresh") {
