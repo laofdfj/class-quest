@@ -323,6 +323,29 @@ function renderStudentPortal(snapshot) {
     "</b><small>" + new Date(entry.date).toLocaleString("ru-RU") + "</small></div><span class=\"xp " +
     (entry.points < 0 ? "negative" : "") + '\">' + (entry.points > 0 ? "+" : "") + entry.points + " XP</span></div>"
   ).join("") || '<div class="student-history-empty">История пока пуста.</div>';
+  const messages = (snapshot.messages || []).slice(0, 20);
+  document.getElementById("studentMessages").innerHTML = messages.map(message =>
+    '<div class="row"><div class="rowinfo"><b>' + safe(message.text) + '</b><small>' +
+    new Date(message.date).toLocaleString("ru-RU") + (message.read ? " · Прочитано преподавателем" : " · Отправлено") +
+    '</small></div></div>'
+  ).join("") || '<p class="muted">Ты пока не писал(а) преподавателю.</p>';
+}
+async function sendStudentMessage() {
+  const field = document.getElementById("studentMessageText");
+  const text = field.value.trim();
+  if (!text) return msg("Напиши сообщение перед отправкой.");
+  if (text.length > 500) return msg("Сообщение слишком длинное.");
+  const button = document.getElementById("studentSendMessage");
+  button.disabled = true;
+  try {
+    const { data, error } = await cloud.functions.invoke("student-portal", {
+      body: { action: "send_message", classCode: studentSession.classCode, login: studentSession.login, pin: studentSession.pin, text }
+    });
+    if (error || data?.error) return msg(data?.error || error.message || "Не удалось отправить сообщение.");
+    field.value = "";
+    renderStudentPortal(data);
+    msg("Сообщение отправлено преподавателю.");
+  } finally { button.disabled = false; }
 }
 function openPurchaseConfirm(title, description, onConfirm) {
   const back = document.getElementById("modal");
@@ -405,6 +428,7 @@ async function initAuth() {
 
   document.getElementById("studentLogout").onclick = logoutStudent;
   document.getElementById("studentRefresh").onclick = refreshStudent;
+  document.getElementById("studentSendMessage").onclick = sendStudentMessage;
   document.getElementById("teacherLogout").onclick = logoutTeacher;
   const { data } = await cloud.auth.getSession();
   if (data.session?.user) await setTeacherSession(data.session.user);
