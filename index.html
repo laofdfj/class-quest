@@ -764,9 +764,9 @@ body.teacher-mode .layout{display:grid}.top-actions{display:flex;gap:8px;align-i
       <label>PIN<input class="field" id="studentPin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="••••••"></label>
       <button class="btn auth-submit" id="studentLogin">Войти в кабинет</button>
     </div>
-    <div id="assistantAuth" hidden><h2>Вход помощника 🛡️</h2><p>Введите код класса, своё имя и личный шестизначный PIN, который выдал преподаватель.</p>
+    <div id="assistantAuth" hidden><h2>Вход помощника 🛡️</h2><p>Введите код класса, свой логин и личный шестизначный PIN, который выдал преподаватель.</p>
       <label>Код класса<input class="field" id="assistantClassCode" autocomplete="off"></label>
-      <label>Имя<input class="field" id="assistantName" autocomplete="off"></label>
+      <label>Логин<input class="field" id="assistantLoginName" autocomplete="username"></label>
       <label>Личный PIN<input class="field" id="assistantPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
       <button class="btn auth-submit" id="assistantLogin">Открыть раздел помощника</button>
       <button class="btn alt auth-submit" id="assistantBackToStudent" type="button">← Вернуться ко входу ученика</button>
