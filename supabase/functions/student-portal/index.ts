@@ -41,6 +41,9 @@ function snapshot(data: any, classItem: any, student: any) {
     orders: (data.orders ?? [])
       .filter((order: any) => order.studentId === student.id)
       .sort((a: any, b: any) => Date.parse(b.date) - Date.parse(a.date)),
+    messages: (data.messages ?? [])
+      .filter((message: any) => message.studentId === student.id)
+      .sort((a: any, b: any) => Date.parse(b.date) - Date.parse(a.date)),
   };
 }
 
@@ -72,6 +75,20 @@ async function handleStudentAction(body: any) {
     if (!classItem || !student) return { status: 403, body: { error: "Неверный логин или PIN." } };
     if (!student.pinHash) return { status: 403, body: { error: "Для этого ученика ещё не настроен PIN. Попроси преподавателя обновить данные аккаунта." } };
     if (!await verifyStudentPin(pin, student.pinHash)) return { status: 403, body: { error: "Неверный логин или PIN." } };
+    if (body.action === "send_message") {
+      const text = String(body.text ?? "").trim();
+      if (!text || text.length > 500) return { status: 400, body: { error: "Сообщение должно содержать от 1 до 500 символов." } };
+      data.messages = Array.isArray(data.messages) ? data.messages : [];
+      const recent = data.messages.filter((message: any) => message.studentId === student.id && Date.now() - Date.parse(message.date) < 10 * 60 * 1000).length;
+      if (recent >= 3) return { status: 429, body: { error: "Можно отправить не больше трёх сообщений за 10 минут." } };
+      const date = new Date().toISOString();
+      data.messages.unshift({ id: crypto.randomUUID(), studentId: student.id, studentName: student.name, classId: classItem.id, className: classItem.name, text, date, read: false });
+      const { data: updated, error } = await admin.from("teacher_workspaces").update({ data, updated_at: date })
+        .eq("teacher_id", row.teacher_id).eq("updated_at", row.updated_at).select("teacher_id").maybeSingle();
+      if (error) throw error;
+      if (!updated) continue;
+      return { status: 200, body: { ok: true, ...snapshot(data, classItem, student) } };
+    }
     if (body.action !== "purchase") return { status: 200, body: { ok: true, ...snapshot(data, classItem, student) } };
     const prizeIndex = Number(body.prizeIndex);
     if (!Number.isInteger(prizeIndex) || prizeIndex < 0 || prizeIndex >= (data.prizes ?? []).length) return { status: 400, body: { error: "Приз не найден." } };
