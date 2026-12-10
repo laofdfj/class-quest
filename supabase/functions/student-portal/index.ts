@@ -14,12 +14,25 @@ const admin = createClient(supabaseUrl, serviceRoleKey, {
 });
 
 const normalizeCode = (value: unknown) => String(value ?? "").trim().toUpperCase();
-const normalizeName = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("ru-RU");
+const normalizeLogin = (value: unknown) => String(value ?? "").trim().toLowerCase();
+async function verifyStudentPin(pin: string, stored: string) {
+  const parts = String(stored || "").split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 300000) return false;
+  const fromHex = (hex: string) => new Uint8Array((hex.match(/.{1,2}/g) || []).map(x => parseInt(x, 16)));
+  const salt = fromHex(parts[2]);
+  if (salt.length !== 16 || !/^[0-9a-f]{64}$/i.test(parts[3])) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+  const actual = Array.from(new Uint8Array(bits)).map(x => x.toString(16).padStart(2, "0")).join("");
+  return actual === parts[3].toLowerCase();
+}
 
 function snapshot(data: any, classItem: any, student: any) {
   return {
     class: { id: classItem.id, name: classItem.name },
-    student,
+    student: Object.fromEntries(Object.entries(student).filter(([key]) => !["pinHash", "passwordHash", "passwordSalt"].includes(key))),
     prizes: Array.isArray(data.prizes) ? data.prizes : [],
     settings: { budget: Number(data.settings?.budget ?? 1500) },
     ledger: (data.ledger ?? [])
@@ -47,15 +60,18 @@ async function findWorkspace(code: string) {
 
 async function handleStudentAction(body: any) {
   const code = normalizeCode(body.classCode);
-  const name = normalizeName(body.name);
-  if (!code || !name) return { status: 400, body: { error: "Введите код класса и имя." } };
+  const login = normalizeLogin(body.login);
+  const pin = String(body.pin ?? "");
+  if (!code || !/^[a-z0-9._-]{3,32}$/.test(login) || !/^\d{6}$/.test(pin)) return { status: 400, body: { error: "Введите код класса, логин и шестизначный PIN." } };
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await findWorkspace(code);
     if (!row) return { status: 404, body: { error: "Класс с таким кодом не найден." } };
     const data = structuredClone(row.data ?? {});
     const classItem = (data.classes ?? []).find((c: any) => normalizeCode(c.code) === code);
-    const student = (data.students ?? []).find((s: any) => s.classId === classItem?.id && normalizeName(s.name) === name);
-    if (!classItem || !student) return { status: 404, body: { error: "Ученик не найден в этом классе." } };
+    const student = (data.students ?? []).find((s: any) => s.classId === classItem?.id && normalizeLogin(s.login) === login);
+    if (!classItem || !student) return { status: 403, body: { error: "Неверный логин или PIN." } };
+    if (!student.pinHash) return { status: 403, body: { error: "Для этого ученика ещё не настроен PIN. Попроси преподавателя обновить данные аккаунта." } };
+    if (!await verifyStudentPin(pin, student.pinHash)) return { status: 403, body: { error: "Неверный логин или PIN." } };
     if (body.action !== "purchase") return { status: 200, body: { ok: true, ...snapshot(data, classItem, student) } };
     const prizeIndex = Number(body.prizeIndex);
     if (!Number.isInteger(prizeIndex) || prizeIndex < 0 || prizeIndex >= (data.prizes ?? []).length) return { status: 400, body: { error: "Приз не найден." } };
