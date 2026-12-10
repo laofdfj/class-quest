@@ -15,6 +15,22 @@ const admin = createClient(supabaseUrl, serviceRoleKey, {
 
 const normalizeCode = (value: unknown) => String(value ?? "").trim().toUpperCase();
 const normalizeLogin = (value: unknown) => String(value ?? "").trim().toLowerCase();
+const authAttempts = new Map<string, { count: number; resetAt: number }>();
+function allowAuthAttempt(key: string) {
+  const now = Date.now();
+  let item = authAttempts.get(key);
+  if (!item || item.resetAt <= now) {
+    item = { count: 0, resetAt: now + 15 * 60 * 1000 };
+    authAttempts.set(key, item);
+  }
+  if (item.count >= 8) return false;
+  item.count++;
+  if (authAttempts.size > 10000) {
+    for (const [k, v] of authAttempts) if (v.resetAt <= now) authAttempts.delete(k);
+  }
+  return true;
+}
+function clearAuthAttempts(key: string) { authAttempts.delete(key); }
 async function verifyStudentPin(pin: string, stored: string) {
   const parts = String(stored || "").split("$");
   if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
@@ -66,6 +82,8 @@ async function handleStudentAction(body: any) {
   const login = normalizeLogin(body.login);
   const pin = String(body.pin ?? "");
   if (!code || !/^[a-z0-9._-]{3,32}$/.test(login) || !/^\d{6}$/.test(pin)) return { status: 400, body: { error: "Введите код класса, логин и шестизначный PIN." } };
+  const attemptKey = code + ":" + login;
+  if (!allowAuthAttempt(attemptKey)) return { status: 429, body: { error: "Слишком много попыток входа. Подожди 15 минут и попробуй снова." } };
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await findWorkspace(code);
     if (!row) return { status: 404, body: { error: "Класс с таким кодом не найден." } };
@@ -75,6 +93,7 @@ async function handleStudentAction(body: any) {
     if (!classItem || !student) return { status: 403, body: { error: "Неверный логин или PIN." } };
     if (!student.pinHash) return { status: 403, body: { error: "Для этого ученика ещё не настроен PIN. Попроси преподавателя обновить данные аккаунта." } };
     if (!await verifyStudentPin(pin, student.pinHash)) return { status: 403, body: { error: "Неверный логин или PIN." } };
+    clearAuthAttempts(attemptKey);
     if (body.action === "send_message") {
       const text = String(body.text ?? "").trim();
       if (!text || text.length > 500) return { status: 400, body: { error: "Сообщение должно содержать от 1 до 500 символов." } };
