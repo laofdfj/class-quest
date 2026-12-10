@@ -184,15 +184,17 @@ async function teacherRegister() {
   else setAuthMessage("Аккаунт создан. Подтверди email по ссылке из письма, затем войди.", false);
 }
 async function studentLogin() {
-  const classCodeValue = document.getElementById("studentClassCode").value.trim().toUpperCase();
-  const name = document.getElementById("studentName").value.trim().toLocaleLowerCase("ru-RU");
-  if (!classCodeValue || !name) return setAuthMessage("Введи код класса и имя.");
-  setAuthMessage("Ищем твой кабинет…", false);
-  const { data, error } = await cloud.functions.invoke("student-portal", { body: { action: "login", classCode: classCodeValue, name } });
+  const classCode = document.getElementById("studentClassCode").value.trim().toUpperCase();
+  const login = document.getElementById("studentLoginName").value.trim().toLowerCase();
+  const pin = document.getElementById("studentPin").value.trim();
+  if (!classCode || !login || !/^\d{6}$/.test(pin)) return setAuthMessage("Введи код класса, логин и шестизначный PIN.");
+  setAuthMessage("Проверяем логин и PIN…", false);
+  const { data, error } = await cloud.functions.invoke("student-portal", { body: { action: "login", classCode, login, pin } });
   if (error) return setAuthMessage(error.message || "Не удалось войти.");
   if (data?.error) return setAuthMessage(data.error);
   preStudentData = structuredClone(d);
-  studentSession = { classCode: classCodeValue, name, role: "student" };
+  studentSession = { classCode, login, pin, role: "student" };
+  document.getElementById("studentPin").value = "";
   renderStudentPortal(data);
 }
 async function assistantLogin() {
@@ -344,7 +346,7 @@ async function studentBuy(index) {
   if (!prize || !studentView?.student) return;
   openPurchaseConfirm("Подтвердить покупку", prize[1] + " · " + prize[3] + " XP", async () => {
     const { data, error } = await cloud.functions.invoke("student-portal", {
-      body: { action: "purchase", classCode: studentSession.classCode, name: studentSession.name, prizeIndex: index }
+      body: { action: "purchase", classCode: studentSession.classCode, login: studentSession.login, pin: studentSession.pin, prizeIndex: index }
     });
     if (error) return msg(error.message || "Не удалось оформить покупку");
     if (data?.error) return msg(data.error);
@@ -355,7 +357,7 @@ async function studentBuy(index) {
 async function refreshStudent() {
   if (!studentSession) return;
   const { data, error } = await cloud.functions.invoke("student-portal", {
-    body: { action: "refresh", classCode: studentSession.classCode, name: studentSession.name }
+    body: { action: "refresh", classCode: studentSession.classCode, login: studentSession.login, pin: studentSession.pin }
   });
   if (error || data?.error) return msg(data?.error || error.message || "Не удалось обновить данные");
   renderStudentPortal(data);
