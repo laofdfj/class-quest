@@ -184,28 +184,31 @@ async function teacherRegister() {
   else setAuthMessage("Аккаунт создан. Подтверди email по ссылке из письма, затем войди.", false);
 }
 async function studentLogin() {
-  const classCodeValue = document.getElementById("studentClassCode").value.trim().toUpperCase();
-  const name = document.getElementById("studentName").value.trim().toLocaleLowerCase("ru-RU");
-  if (!classCodeValue || !name) return setAuthMessage("Введи код класса и имя.");
-  setAuthMessage("Ищем твой кабинет…", false);
-  const { data, error } = await cloud.functions.invoke("student-portal", { body: { action: "login", classCode: classCodeValue, name } });
+  const classCode = document.getElementById("studentClassCode").value.trim().toUpperCase();
+  const login = document.getElementById("studentLoginName").value.trim().toLowerCase();
+  const pin = document.getElementById("studentPin").value.trim();
+  if (!classCode || !login || !/^\d{6}$/.test(pin)) return setAuthMessage("Введи код класса, логин и шестизначный PIN.");
+  setAuthMessage("Проверяем логин и PIN…", false);
+  const { data, error } = await cloud.functions.invoke("student-portal", { body: { action: "login", classCode, login, pin } });
   if (error) return setAuthMessage(error.message || "Не удалось войти.");
   if (data?.error) return setAuthMessage(data.error);
   preStudentData = structuredClone(d);
-  studentSession = { classCode: classCodeValue, name, role: "student" };
+  studentSession = { classCode, login, pin, role: "student" };
+  document.getElementById("studentPin").value = "";
   renderStudentPortal(data);
 }
 async function assistantLogin() {
   const classCode = document.getElementById("assistantClassCode").value.trim().toUpperCase();
-  const name = document.getElementById("assistantName").value.trim();
+  const login = document.getElementById("assistantLoginName").value.trim().toLowerCase();
   const pin = document.getElementById("assistantPin").value.trim();
-  if (!classCode || !name || !/^\d{6}$/.test(pin)) return setAuthMessage("Введи код, имя и шестизначный PIN.");
+  if (!classCode || !login || !/^\d{6}$/.test(pin)) return setAuthMessage("Введи код, логин и шестизначный PIN.");
   setAuthMessage("Проверяем назначение помощника…", false);
-  const { data, error } = await cloud.functions.invoke("assistant-portal", { body: { action: "login", classCode, name, pin } });
+  const { data, error } = await cloud.functions.invoke("assistant-portal", { body: { action: "login", classCode, login, pin } });
   if (error) return setAuthMessage(error.message || "Не удалось войти.");
   if (data?.error) return setAuthMessage(data.error);
   preStudentData = structuredClone(d);
-  studentSession = { classCode, name: name.toLocaleLowerCase("ru-RU"), pin, role: "assistant" };
+  studentSession = { classCode, login, pin, role: "assistant" };
+  document.getElementById("assistantPin").value = "";
   renderAssistantPortal(data);
 }
 const assistantIntroLines = [
@@ -247,7 +250,7 @@ function renderAssistantPortal(snapshot) {
 let assistantView=null,assistantIntroPending=true;
 async function refreshAssistant() {
   if(!studentSession||studentSession.role!=="assistant")return;
-  const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"refresh",classCode:studentSession.classCode,name:studentSession.name,pin:studentSession.pin}});
+  const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"refresh",classCode:studentSession.classCode,login:studentSession.login,pin:studentSession.pin}});
   if(error||data?.error)return msg(data?.error||error.message||"Не удалось обновить раздел");
   renderAssistantPortal(data);
 }
@@ -262,7 +265,7 @@ async function submitAssistantAward() {
   if(!confirm("Начислить "+amount+" XP выбранному одногруппнику? За подтверждённую операцию ты получишь 60 HP."))return;
   const button=document.getElementById("assistantAward");button.disabled=true;
   try{
-    const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"award",classCode:studentSession.classCode,name:studentSession.name,pin:studentSession.pin,studentId:target,points:amount,reason:finalReason}});
+    const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"award",classCode:studentSession.classCode,login:studentSession.login,pin:studentSession.pin,studentId:target,points:amount,reason:finalReason}});
     if(error||data?.error)return msg(data?.error||error.message||"Не удалось начислить XP");
     document.getElementById("assistantComment").value="";
     renderAssistantPortal(data);msg(data.message||"XP начислены, +60 HP!");
@@ -321,6 +324,29 @@ function renderStudentPortal(snapshot) {
     "</b><small>" + new Date(entry.date).toLocaleString("ru-RU") + "</small></div><span class=\"xp " +
     (entry.points < 0 ? "negative" : "") + '\">' + (entry.points > 0 ? "+" : "") + entry.points + " XP</span></div>"
   ).join("") || '<div class="student-history-empty">История пока пуста.</div>';
+  const messages = (snapshot.messages || []).slice(0, 20);
+  document.getElementById("studentMessages").innerHTML = messages.map(message =>
+    '<div class="row"><div class="rowinfo"><b>' + safe(message.text) + '</b><small>' +
+    new Date(message.date).toLocaleString("ru-RU") + (message.read ? " · Прочитано преподавателем" : " · Отправлено") +
+    '</small></div></div>'
+  ).join("") || '<p class="muted">Ты пока не писал(а) преподавателю.</p>';
+}
+async function sendStudentMessage() {
+  const field = document.getElementById("studentMessageText");
+  const text = field.value.trim();
+  if (!text) return msg("Напиши сообщение перед отправкой.");
+  if (text.length > 500) return msg("Сообщение слишком длинное.");
+  const button = document.getElementById("studentSendMessage");
+  button.disabled = true;
+  try {
+    const { data, error } = await cloud.functions.invoke("student-portal", {
+      body: { action: "send_message", classCode: studentSession.classCode, login: studentSession.login, pin: studentSession.pin, text }
+    });
+    if (error || data?.error) return msg(data?.error || error.message || "Не удалось отправить сообщение.");
+    field.value = "";
+    renderStudentPortal(data);
+    msg("Сообщение отправлено преподавателю.");
+  } finally { button.disabled = false; }
 }
 function openPurchaseConfirm(title, description, onConfirm) {
   const back = document.getElementById("modal");
@@ -344,7 +370,7 @@ async function studentBuy(index) {
   if (!prize || !studentView?.student) return;
   openPurchaseConfirm("Подтвердить покупку", prize[1] + " · " + prize[3] + " XP", async () => {
     const { data, error } = await cloud.functions.invoke("student-portal", {
-      body: { action: "purchase", classCode: studentSession.classCode, name: studentSession.name, prizeIndex: index }
+      body: { action: "purchase", classCode: studentSession.classCode, login: studentSession.login, pin: studentSession.pin, prizeIndex: index }
     });
     if (error) return msg(error.message || "Не удалось оформить покупку");
     if (data?.error) return msg(data.error);
@@ -355,7 +381,7 @@ async function studentBuy(index) {
 async function refreshStudent() {
   if (!studentSession) return;
   const { data, error } = await cloud.functions.invoke("student-portal", {
-    body: { action: "refresh", classCode: studentSession.classCode, name: studentSession.name }
+    body: { action: "refresh", classCode: studentSession.classCode, login: studentSession.login, pin: studentSession.pin }
   });
   if (error || data?.error) return msg(data?.error || error.message || "Не удалось обновить данные");
   renderStudentPortal(data);
@@ -403,6 +429,7 @@ async function initAuth() {
 
   document.getElementById("studentLogout").onclick = logoutStudent;
   document.getElementById("studentRefresh").onclick = refreshStudent;
+  document.getElementById("studentSendMessage").onclick = sendStudentMessage;
   document.getElementById("teacherLogout").onclick = logoutTeacher;
   const { data } = await cloud.auth.getSession();
   if (data.session?.user) await setTeacherSession(data.session.user);
