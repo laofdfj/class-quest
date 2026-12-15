@@ -236,15 +236,20 @@ function renderAssistantPortal(snapshot) {
   document.getElementById("assistantClassName").textContent=snapshot.class.name+" · твоя команда помощников";
   document.getElementById("assistantIntro").hidden=!assistantIntroPending;
   document.getElementById("assistantWorkspace").hidden=assistantIntroPending;
+  const progress=snapshot.workProgress||{rated:0,total:(snapshot.students||[]).length,pending:(snapshot.students||[]).map(s=>s.id),salaryPaid:false};
   document.getElementById("assistantStats").innerHTML=
     '<div class="stat"><small>Моя зарплата</small><strong>'+(snapshot.assistant.xp||0)+' HP</strong></div>'+
-    '<div class="stat"><small>Начислений</small><strong>'+(snapshot.ledger||[]).length+'</strong></div>'+
-    '<div class="stat"><small>Оплата за операцию</small><strong>60 HP</strong></div>';
+    '<div class="stat"><small>Оценено сегодня</small><strong>'+progress.rated+' / '+progress.total+'</strong></div>'+
+    '<div class="stat"><small>Зарплата за обход</small><strong>60 HP '+(progress.salaryPaid?'✓':'за полный круг')+'</strong></div>';
   const target=document.getElementById("assistantTarget");
   target.innerHTML=(snapshot.students||[]).map(s=>'<option value="'+safe(s.id)+'">'+safe(s.name)+'</option>').join("")||'<option value="">Нет других учеников</option>';
   document.getElementById("assistantReason").innerHTML=(snapshot.actions||[]).filter(a=>Number(a[2])>0).map(a=>'<option value="'+safe(a[1])+'" data-points="'+Number(a[2])+'">'+safe(a[1])+' · +'+Number(a[2])+' XP</option>').join("")||'<option value="">Нет доступных начислений</option>';
-  document.getElementById("assistantOwnHistory").innerHTML=(snapshot.ledger||[]).map(l=>
-    '<div class="row"><div class="rowinfo"><b>'+safe(l.studentName||"Ученик")+' · '+safe(l.reason||"Начисление")+'</b><small>'+new Date(l.date).toLocaleString("ru-RU")+'</small></div><span class="xp">+'+Number(l.points||0)+' XP</span></div>'
+  const history=[
+    ...(snapshot.ledger||[]).map(l=>({date:l.date,title:(l.studentName||"Ученик")+" · "+(l.reason||"Начисление"),value:"+"+Number(l.points||0)+" XP"})),
+    ...(snapshot.salaryEntries||[]).map(x=>({date:x.date,title:x.reason||"Зарплата помощника",value:"+"+Number(x.points||0)+" HP"}))
+  ].sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+  document.getElementById("assistantOwnHistory").innerHTML=history.map(x=>
+    '<div class="row"><div class="rowinfo"><b>'+safe(x.title)+'</b><small>'+new Date(x.date).toLocaleString("ru-RU")+'</small></div><span class="xp">'+safe(x.value)+'</span></div>'
   ).join("")||'<p class="muted">Пока нет начислений. Кот ждёт твоей первой честной оценки.</p>';
 }
 let assistantView=null,assistantIntroPending=true;
