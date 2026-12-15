@@ -323,11 +323,18 @@ function renderStudentPortal(snapshot) {
     ' onclick="studentBuy(' + index + ')">Купить</button></div>'
   ).join("") || '<p class="muted">Пока нет призов.</p>';
 
-  const history = (snapshot.ledger || []).slice(0, 20);
+  const history = [
+    ...(snapshot.ledger || []).map(entry => ({
+      date: entry.date, title: entry.reason || "Изменение XP", points: Number(entry.points || 0), unit: "XP"
+    })),
+    ...(snapshot.salaryEntries || []).map(entry => ({
+      date: entry.date, title: entry.reason || "Зарплата помощника", points: Number(entry.points || 0), unit: "HP"
+    }))
+  ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 30);
   document.getElementById("studentHistory").innerHTML = history.map(entry =>
-    '<div class="row"><div class="avatar">🐾</div><div class="rowinfo"><b>' + safe(entry.reason || "Изменение XP") +
+    '<div class="row"><div class="avatar">🐾</div><div class="rowinfo"><b>' + safe(entry.title) +
     "</b><small>" + new Date(entry.date).toLocaleString("ru-RU") + "</small></div><span class=\"xp " +
-    (entry.points < 0 ? "negative" : "") + '\">' + (entry.points > 0 ? "+" : "") + entry.points + " XP</span></div>"
+    (entry.points < 0 ? "negative" : "") + '\">' + (entry.points > 0 ? "+" : "") + entry.points + " " + entry.unit + "</span></div>"
   ).join("") || '<div class="student-history-empty">История пока пуста.</div>';
   const messages = (snapshot.messages || []).slice(0, 20);
   document.getElementById("studentMessages").innerHTML = messages.map(message =>
