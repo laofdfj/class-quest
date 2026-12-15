@@ -54,6 +54,10 @@ function snapshot(data: any, classItem: any, student: any) {
     ledger: (data.ledger ?? [])
       .filter((entry: any) => entry.studentId === student.id)
       .sort((a: any, b: any) => Date.parse(b.date) - Date.parse(a.date)),
+    // Show assistant salary only to the student who earned it.
+    salaryEntries: (data.assistantPayroll ?? [])
+      .filter((entry: any) => entry.assistantId === student.id)
+      .sort((a: any, b: any) => Date.parse(b.date) - Date.parse(a.date)),
     orders: (data.orders ?? [])
       .filter((order: any) => order.studentId === student.id)
       .sort((a: any, b: any) => Date.parse(b.date) - Date.parse(a.date)),
