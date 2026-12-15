@@ -52,7 +52,8 @@ function snapshot(data: any, cls: any, student: any, assistant: any) {
   const workDate = new Date().toISOString().slice(0, 10);
   const peers = (data.students ?? []).filter((x: any) => x.classId === cls.id && x.id !== student.id);
   const ratedIds = new Set((data.ledger ?? [])
-    .filter((x: any) => x.assistantId === student.id && x.assistantWorkDate === workDate)
+    .filter((x: any) => x.assistantId === student.id &&
+      (x.assistantWorkDate === workDate || (!x.assistantWorkDate && String(x.date ?? "").slice(0, 10) === workDate)))
     .map((x: any) => x.studentId));
   return {
     role: "assistant", assistant: { id: student.id, name: student.name, xp: earnings.reduce((n: number, x: any) => n + Number(x.points || 0), 0) },
@@ -99,7 +100,8 @@ async function run(body: any) {
       data.ledger = data.ledger ?? [];
       data.assistantPayroll = data.assistantPayroll ?? [];
       const alreadyRated = data.ledger.some((x: any) =>
-        x.assistantId === student.id && x.studentId === target.id && x.assistantWorkDate === workDate);
+        x.assistantId === student.id && x.studentId === target.id &&
+        (x.assistantWorkDate === workDate || (!x.assistantWorkDate && String(x.date ?? "").slice(0, 10) === workDate)));
       if (alreadyRated) return reply(409, { error: "Сегодня ты уже оценил этого одногруппника. Переходи к следующему." });
       const earnedToday = data.ledger.filter((x: any) => x.studentId === target.id && Number(x.points) > 0 &&
         new Date(x.date).toDateString() === new Date().toDateString()).reduce((n: number, x: any) => n + Number(x.points), 0);
@@ -110,9 +112,13 @@ async function run(body: any) {
       data.ledger.unshift({ id: auditId, studentId: target.id, studentName: target.name, points: amount, reason, date: now,
         assistantId: student.id, assistantName: student.name, source: "assistant", assistantWorkDate: workDate });
       const peers = (data.students ?? []).filter((x: any) => x.classId === cls.id && x.id !== student.id);
-      const ratedIds = new Set(data.ledger.filter((x: any) => x.assistantId === student.id && x.assistantWorkDate === workDate).map((x: any) => x.studentId));
+      const ratedIds = new Set(data.ledger.filter((x: any) => x.assistantId === student.id &&
+        (x.assistantWorkDate === workDate || (!x.assistantWorkDate && String(x.date ?? "").slice(0, 10) === workDate))).map((x: any) => x.studentId));
       const completed = peers.length > 0 && peers.every((x: any) => ratedIds.has(x.id));
-      const alreadyPaid = data.assistantPayroll.some((x: any) => x.assistantId === student.id && x.classId === cls.id && x.workDate === workDate);
+      // Legacy payroll rows had no workDate/classId and paid per award. Treat any same-day legacy payment as paid to avoid a migration double reward.
+      const alreadyPaid = data.assistantPayroll.some((x: any) => x.assistantId === student.id &&
+        (x.classId === cls.id && x.workDate === workDate ||
+          !x.workDate && String(x.date ?? "").slice(0, 10) === workDate));
       let salaryPaid = false;
       if (completed && !alreadyPaid) {
         data.assistantPayroll.unshift({ id: crypto.randomUUID(), assistantId: student.id, assistantName: student.name,
