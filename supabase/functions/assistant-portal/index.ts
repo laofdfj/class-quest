@@ -27,11 +27,19 @@ function allowAuthAttempt(key: string) {
   return true;
 }
 function clearAuthAttempts(key: string) { authAttempts.delete(key); }
-const enc = new TextEncoder();
-const hashPin = async (pin: string) => {
-  const digest = await crypto.subtle.digest("SHA-256", enc.encode(pin));
-  return Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-};
+async function verifyStudentPin(pin: string, stored: string) {
+  const parts = String(stored || "").split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 300000) return false;
+  const fromHex = (hex: string) => new Uint8Array((hex.match(/.{1,2}/g) || []).map(x => parseInt(x, 16)));
+  const salt = fromHex(parts[2]);
+  if (salt.length !== 16 || !/^[0-9a-f]{64}$/i.test(parts[3])) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+  const actual = Array.from(new Uint8Array(bits)).map(x => x.toString(16).padStart(2, "0")).join("");
+  return actual === parts[3].toLowerCase();
+}
 async function workspace(code: string) {
   const { data, error } = await admin.from("teacher_workspaces")
     .select("teacher_id,data,updated_at").contains("class_codes", [code]).limit(2);
@@ -55,7 +63,6 @@ async function run(body: any) {
   if (!code || !/^[a-z0-9._-]{3,32}$/.test(login) || !/^\d{6}$/.test(pin)) return reply(400, { error: "Нужны код класса, логин и шестизначный PIN." });
   const attemptKey = code + ":" + login;
   if (!allowAuthAttempt(attemptKey)) return reply(429, { error: "Слишком много попыток входа. Подожди 15 минут и попробуй снова." });
-  const pinHash = await hashPin(pin);
 
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await workspace(code);
@@ -65,7 +72,8 @@ async function run(body: any) {
     const student = (data.students ?? []).find((x: any) => x.classId === cls?.id && normLogin(x.login) === login);
     if (!student) return reply(404, { error: "Ученик не найден в этом классе." });
     const assignment = (data.assistants ?? []).find((x: any) => x.studentId === student.id && x.classId === cls.id && x.active === true);
-    if (!assignment || assignment.pinHash !== pinHash) return reply(403, { error: "Помощник не назначен или PIN неверный. Попроси преподавателя проверить назначение." });
+    if (!assignment) return reply(403, { error: "Помощник не назначен. Попроси преподавателя проверить назначение." });
+    if (!student.pinHash || !await verifyStudentPin(pin, student.pinHash)) return reply(403, { error: "Неверный логин или PIN." });
     clearAuthAttempts(attemptKey);
 
     const now = new Date().toISOString();
