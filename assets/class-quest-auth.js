@@ -267,7 +267,7 @@ async function submitAssistantAward() {
   const comment=document.getElementById("assistantComment").value.trim();
   if(!target||!reason||!Number.isSafeInteger(amount)||amount<=0)return msg("Выбери ученика и начисление");
   const finalReason=comment?reason+" — "+comment:reason;
-  if(!confirm("Начислить "+amount+" XP выбранному одногруппнику? За подтверждённую операцию ты получишь 60 HP."))return;
+  if(!confirm("Начислить "+amount+" XP выбранному одногруппнику? 60 HP будут начислены после того, как ты оценишь всех остальных учеников своего класса за сегодня."))return;
   const button=document.getElementById("assistantAward");button.disabled=true;
   try{
     const {data,error}=await cloud.functions.invoke("assistant-portal",{body:{action:"award",classCode:studentSession.classCode,login:studentSession.login,pin:studentSession.pin,studentId:target,points:amount,reason:finalReason}});
