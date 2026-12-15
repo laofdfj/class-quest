@@ -27,11 +27,19 @@ function allowAuthAttempt(key: string) {
   return true;
 }
 function clearAuthAttempts(key: string) { authAttempts.delete(key); }
-const enc = new TextEncoder();
-const hashPin = async (pin: string) => {
-  const digest = await crypto.subtle.digest("SHA-256", enc.encode(pin));
-  return Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-};
+async function verifyStudentPin(pin: string, stored: string) {
+  const parts = String(stored || "").split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 300000) return false;
+  const fromHex = (hex: string) => new Uint8Array((hex.match(/.{1,2}/g) || []).map(x => parseInt(x, 16)));
+  const salt = fromHex(parts[2]);
+  if (salt.length !== 16 || !/^[0-9a-f]{64}$/i.test(parts[3])) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+  const actual = Array.from(new Uint8Array(bits)).map(x => x.toString(16).padStart(2, "0")).join("");
+  return actual === parts[3].toLowerCase();
+}
 async function workspace(code: string) {
   const { data, error } = await admin.from("teacher_workspaces")
     .select("teacher_id,data,updated_at").contains("class_codes", [code]).limit(2);
@@ -41,12 +49,21 @@ async function workspace(code: string) {
 function reply(status: number, body: any) { return { status, body }; }
 function snapshot(data: any, cls: any, student: any, assistant: any) {
   const earnings = (data.assistantPayroll ?? []).filter((x: any) => x.assistantId === student.id);
+  const workDate = new Date().toISOString().slice(0, 10);
+  const peers = (data.students ?? []).filter((x: any) => x.classId === cls.id && x.id !== student.id);
+  const ratedIds = new Set((data.ledger ?? [])
+    .filter((x: any) => x.assistantId === student.id &&
+      (x.assistantWorkDate === workDate || (!x.assistantWorkDate && String(x.date ?? "").slice(0, 10) === workDate)))
+    .map((x: any) => x.studentId));
   return {
     role: "assistant", assistant: { id: student.id, name: student.name, xp: earnings.reduce((n: number, x: any) => n + Number(x.points || 0), 0) },
-    class: { id: cls.id, name: cls.name }, students: (data.students ?? []).filter((x: any) => x.classId === cls.id && x.id !== student.id).map((x: any) => ({ id: x.id, name: x.name, balance: x.balance, total: x.total })),
+    class: { id: cls.id, name: cls.name }, students: peers.map((x: any) => ({ id: x.id, name: x.name, balance: x.balance, total: x.total })),
     actions: Array.isArray(data.actions) ? data.actions : [], settings: { cap: Number(data.settings?.cap ?? 50) },
     ledger: (data.ledger ?? []).filter((x: any) => x.assistantId === student.id).slice(0, 100),
     salaryEntries: earnings.slice(0, 100),
+    workProgress: { workDate, total: peers.length, rated: peers.filter((x: any) => ratedIds.has(x.id)).length,
+      pending: peers.filter((x: any) => !ratedIds.has(x.id)).map((x: any) => x.id),
+      salaryPaid: earnings.some((x: any) => x.classId === cls.id && x.workDate === workDate) },
   };
 }
 async function run(body: any) {
@@ -55,7 +72,6 @@ async function run(body: any) {
   if (!code || !/^[a-z0-9._-]{3,32}$/.test(login) || !/^\d{6}$/.test(pin)) return reply(400, { error: "Нужны код класса, логин и шестизначный PIN." });
   const attemptKey = code + ":" + login;
   if (!allowAuthAttempt(attemptKey)) return reply(429, { error: "Слишком много попыток входа. Подожди 15 минут и попробуй снова." });
-  const pinHash = await hashPin(pin);
 
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await workspace(code);
@@ -65,7 +81,8 @@ async function run(body: any) {
     const student = (data.students ?? []).find((x: any) => x.classId === cls?.id && normLogin(x.login) === login);
     if (!student) return reply(404, { error: "Ученик не найден в этом классе." });
     const assignment = (data.assistants ?? []).find((x: any) => x.studentId === student.id && x.classId === cls.id && x.active === true);
-    if (!assignment || assignment.pinHash !== pinHash) return reply(403, { error: "Помощник не назначен или PIN неверный. Попроси преподавателя проверить назначение." });
+    if (!assignment) return reply(403, { error: "Помощник не назначен. Попроси преподавателя проверить назначение." });
+    if (!student.pinHash || !await verifyStudentPin(pin, student.pinHash)) return reply(403, { error: "Неверный логин или PIN." });
     clearAuthAttempts(attemptKey);
 
     const now = new Date().toISOString();
@@ -79,20 +96,42 @@ async function run(body: any) {
       const reason = String(body.reason ?? "").trim().slice(0, 160);
       if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 100) return reply(400, { error: "Начисление должно быть от 1 до 100 XP." });
       if (!reason) return reply(400, { error: "Укажи причину начисления." });
-      const earnedToday = (data.ledger ?? []).filter((x: any) => x.studentId === target.id && Number(x.points) > 0 && new Date(x.date).toDateString() === new Date().toDateString()).reduce((n: number, x: any) => n + Number(x.points), 0);
+      const workDate = now.slice(0, 10);
+      data.ledger = data.ledger ?? [];
+      data.assistantPayroll = data.assistantPayroll ?? [];
+      const alreadyRated = data.ledger.some((x: any) =>
+        x.assistantId === student.id && x.studentId === target.id &&
+        (x.assistantWorkDate === workDate || (!x.assistantWorkDate && String(x.date ?? "").slice(0, 10) === workDate)));
+      if (alreadyRated) return reply(409, { error: "Сегодня ты уже оценил этого одногруппника. Переходи к следующему." });
+      const earnedToday = data.ledger.filter((x: any) => x.studentId === target.id && Number(x.points) > 0 &&
+        new Date(x.date).toDateString() === new Date().toDateString()).reduce((n: number, x: any) => n + Number(x.points), 0);
       if (earnedToday + amount > Number(data.settings?.cap ?? 50)) return reply(409, { error: "Дневной лимит этого ученика будет превышен." });
       target.balance = Number(target.balance ?? 0) + amount;
       target.total = Math.max(Number(target.total ?? 0), 0) + amount;
-      data.ledger = data.ledger ?? [];
-      data.assistantPayroll = data.assistantPayroll ?? [];
       const auditId = crypto.randomUUID();
-      data.ledger.unshift({ id: auditId, studentId: target.id, studentName: target.name, points: amount, reason, date: now, assistantId: student.id, assistantName: student.name, source: "assistant" });
-      data.assistantPayroll.unshift({ id: crypto.randomUUID(), assistantId: student.id, assistantName: student.name, points: 60, date: now, ledgerId: auditId, reason: "Оплата за проверку и начисление XP" });
+      data.ledger.unshift({ id: auditId, studentId: target.id, studentName: target.name, points: amount, reason, date: now,
+        assistantId: student.id, assistantName: student.name, source: "assistant", assistantWorkDate: workDate });
+      const peers = (data.students ?? []).filter((x: any) => x.classId === cls.id && x.id !== student.id);
+      const ratedIds = new Set(data.ledger.filter((x: any) => x.assistantId === student.id &&
+        (x.assistantWorkDate === workDate || (!x.assistantWorkDate && String(x.date ?? "").slice(0, 10) === workDate))).map((x: any) => x.studentId));
+      const completed = peers.length > 0 && peers.every((x: any) => ratedIds.has(x.id));
+      // Legacy payroll rows had no workDate/classId and paid per award. Treat any same-day legacy payment as paid to avoid a migration double reward.
+      const alreadyPaid = data.assistantPayroll.some((x: any) => x.assistantId === student.id &&
+        (x.classId === cls.id && x.workDate === workDate ||
+          !x.workDate && String(x.date ?? "").slice(0, 10) === workDate));
+      let salaryPaid = false;
+      if (completed && !alreadyPaid) {
+        data.assistantPayroll.unshift({ id: crypto.randomUUID(), assistantId: student.id, assistantName: student.name,
+          classId: cls.id, workDate, points: 60, date: now, reason: "Зарплата за полный обход класса" });
+        salaryPaid = true;
+      }
       const { data: saved, error } = await admin.from("teacher_workspaces").update({ data, updated_at: now })
         .eq("teacher_id", row.teacher_id).eq("updated_at", row.updated_at).select("teacher_id").maybeSingle();
       if (error) throw error;
       if (!saved) continue;
-      return reply(200, { ok: true, message: "XP начислены, +60 HP за работу помощника!", ...snapshot(data, cls, student, assignment) });
+      const message = salaryPaid ? "Все одногруппники оценены! +60 HP за полный обход класса." :
+        "XP начислены. Осталось оценить: " + Math.max(0, peers.length - ratedIds.size) + ".";
+      return reply(200, { ok: true, message, salaryPaid, ...snapshot(data, cls, student, assignment) });
     }
     return reply(400, { error: "Неизвестное действие." });
   }

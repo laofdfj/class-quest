@@ -48,7 +48,7 @@ async function verifyStudentPin(pin: string, stored: string) {
 function snapshot(data: any, classItem: any, student: any) {
   return {
     class: { id: classItem.id, name: classItem.name },
-    student: Object.fromEntries(Object.entries(student).filter(([key]) => !["pinHash", "passwordHash", "passwordSalt"].includes(key))),
+    student: Object.fromEntries(Object.entries(student).filter(([key]) => !["pin", "pinHash", "passwordHash", "passwordSalt"].includes(key))),
     prizes: Array.isArray(data.prizes) ? data.prizes : [],
     settings: { budget: Number(data.settings?.budget ?? 1500) },
     ledger: (data.ledger ?? [])
